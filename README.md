@@ -8,7 +8,7 @@ I built Lutz because I wanted to change AI assistants without starting over. My 
 
 ## Try it
 
-Use Python 3.11 or newer. From a macOS or Linux terminal with Git and Python installed, run the following.
+Use Python 3.11 or newer with [venv support](docs/guide.md#if-something-looks-wrong). From a macOS or Linux terminal with Git and Python installed, run the following.
 
 ```sh
 git clone https://github.com/Zyori/lutz-core.git

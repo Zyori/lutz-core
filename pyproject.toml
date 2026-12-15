@@ -14,10 +14,11 @@ lutz = "lutz_core.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-namespaces = false
+include = ["lutz_core", "lutz_core.*"]
 
 [tool.setuptools.package-data]
-lutz_core = ["migrations/*.sql", "web/*"]
+"lutz_core.migrations" = ["*.sql"]
+"lutz_core.web" = ["*.css", "*.html", "*.js"]
 
 [tool.ruff]
 line-length = 110

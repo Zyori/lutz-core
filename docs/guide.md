@@ -60,6 +60,7 @@ To check a backup, copy it to a separate folder and open the copy with `lutz ser
 
 ## If something looks wrong
 
+- **Virtual environment fails with “ensurepip is not available”** — On Debian or Ubuntu, install the matching `python3-venv` package and repeat the setup. If you already use uv, `uv venv --seed .venv` can create the environment instead.
 - **Command not found** — From the repository root, run `source .venv/bin/activate`. You can also use `python -m lutz_core serve`.
 - **Port in use** — Run `lutz serve --port 8877` and use the address printed by the server.
 - **Dashboard asks to reconnect** — Reload the exact printed address. Each restart creates a new request token.
