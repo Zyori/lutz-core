@@ -1,0 +1,59 @@
+# How Lutz works
+
+[Overview](../README.md) · [Workspace guide](guide.md) · [MCP tools](mcp.md)
+
+A browser and an AI client can open the same workspace independently. Each process opens the same SQLite file. Neither needs the other process running.
+
+```text
+Browser ── HTTP ── app.py ──────────────┐
+                                        ├── Workspace ── domain modules ── SQLite
+MCP client ── stdio ── protocol + tools ┘        └────── context ───────── Markdown
+```
+
+## Trace a watchlist purchase
+
+Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sends a watch ID and a price. It never sends an entire inventory record.
+
+1. [app.py](../src/lutz_core/app.py) checks the loopback host, browser origin, request token and payload size.
+2. [Workspace.change](../src/lutz_core/workspace.py) checks that Collection is enabled. It forwards only the fields needed to record the purchase.
+3. [CollectionStore.acquire_watchlist_item](../src/lutz_core/collection.py) begins an immediate transaction. It reads the saved watch, creates the inventory record and links the two rows. If a previous request already linked them, the caller gets that same item.
+4. A failed link rolls back the item creation. A successful request commits both changes. The next dashboard request and the next MCP read see the committed records.
+
+[The collection tests](../tests/test_collection.py) interrupt the transaction and then retry concurrently. They assert that the purchase produces exactly one inventory record. Costs and estimates use integer cents in SQLite and decimal strings at the boundary.
+
+## Read the rest by question
+
+| Question | Code |
+| --- | --- |
+| What changes when I hide a section? | [Workspace.enabled and require](../src/lutz_core/workspace.py), [tool discovery](../src/lutz_core/tools.py) |
+| How does a card become due? | [Study journal and scheduler](../src/lutz_core/study.py) |
+| Can a stale suggestion be approved? | [Review decisions and evidence IDs](../src/lutz_core/review.py) |
+| What goes to the assistant? | [Context selection](../src/lutz_core/context.py), [MCP transport](../src/lutz_core/protocol.py) |
+| How are provider calls bounded? | [Wallet cache and cooldowns](../src/lutz_core/wallets.py), [RPC transport](../src/lutz_core/rpc.py) |
+| How do employer listings become leads? | [Public feed readers and snapshot logic](../src/lutz_core/jobs.py) |
+| Where do tables come from? | [Database](../src/lutz_core/db.py), [SQL migrations](../src/lutz_core/migrations) |
+
+## How the personal installation fits
+
+The package contains the reusable parts of a larger personal system. A separate application consumes the same modules at a pinned Git revision. It supplies its own data directory, migration history and policies. This distinction matters in three places.
+
+- **Study** shares the journal and progress calculations. A custom course can supply its own exercises through `submit_session`. The standalone dashboard uses short flashcards.
+- **Collection** shares inventory, valuations and the purchase transaction. A specialized catalog can attach its own pricing logic without changing the purchase flow.
+- **Jobs** shares the feed readers. An application with a scheduler can call `scan` with a board map, a matching function and a local clock. The included dashboard uses one manual lookup at a time.
+
+The dependency flows from this repository to the personal installation. Public commits contain the package, examples and tests. No export or sanitization of a live database is part of the build.
+
+## Make a change
+
+From an activated virtual environment in the repository root, install an editable copy and run the tests.
+
+```sh
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+The tests use disposable databases and simulated provider responses. The HTTP test opens a temporary loopback socket. No credentials are needed. To check packaging, install with `python -m pip install .` in a fresh virtual environment and run the same tests. This exercises the installed SQL files and browser assets.
+
+When changing a storage rule, start with a failing test against a temporary database. Add a new SQL file for schema changes. The database applies files in filename order and remembers each applied filename. Editing an existing file cannot upgrade a workspace that already applied it.
+
+To change a teaching suggestion, read `study_rule` in [workspace.py](../src/lutz_core/workspace.py). It returns evidence, a reason the evidence could be misleading, a proposed lesson and the IDs behind it. Add a case to [test_workspace.py](../tests/test_workspace.py) that proves the note stays out of context until accepted.
