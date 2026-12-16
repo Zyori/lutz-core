@@ -172,7 +172,7 @@ function standards() {
       ${current.error ? `<p>${escapeText(current.error)}</p>` : `
       <p>${current.text ? "Changes apply the next time an assistant reads " + title + " context." :
         "Edit these examples to guide your assistant. Saving makes them available in " + title + " only."}</p>
-      <form data-action="${section}.standard">
+      <form data-action="${section}.standard" data-revision="${current.revision}">
         ${editor}
         <div class="row"><button class="primary">${current.text ? "Save changes" : "Save standard"}</button>
         <code>standards/${section}.md</code></div>
@@ -272,7 +272,7 @@ $("#desk").onsubmit = async event => {
   if (action === section + ".standard") {
     const text = fields.text ?? "# " + names[section] + "\n\n" + starters[section].map(([question], i) =>
       "## " + question + "\n\n" + fields["answer" + i].trim()).join("\n\n");
-    fields = {text, revision:state.standards[section].revision};
+    fields = {text, revision:el.dataset.revision};
   }
   if (action === "study.answer") {
     fields.lesson = Number(fields.lesson);
@@ -281,18 +281,21 @@ $("#desk").onsubmit = async event => {
   fields.request_id = el.dataset.id ||= crypto.randomUUID();
   const button = el.querySelector("button");
   button.disabled = true;
-  $("main").inert = active === "standards";
+  const savingStandard = active === "standards";
+  if (savingStandard) $("main").inert = true;
   try {
     const result = await request(action, fields);
     if (action === "study.answer") lastAnswer = result;
     if (action === "jobs.search") search = {...result, fields};
+    // A slow request from a different tab must never replace an open draft.
+    if (active === "standards" && !savingStandard) return;
     render();
     if (result?.error) report(Error(result.error));
   } catch (error) {
     report(error);
     button.disabled = false;
   } finally {
-    $("main").inert = false;
+    if (savingStandard) $("main").inert = false;
   }
 };
 request("state").then(render).catch(report);
