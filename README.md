@@ -1,6 +1,20 @@
 # Lutz Core
 
-Lutz Core keeps working preferences, records and decisions on your computer so you can switch AI assistants without starting over. The dashboard works on its own. An assistant can read the same workspace through the [Model Context Protocol (MCP)](docs/mcp.md).
+**Lutz** (Logical Utilitarian Task Zombie) is a personal AI assistant created by [Zyori](https://github.com/Zyori). It keeps your working preferences, records and decisions available across chats and AI providers.
+
+> If you switched AI models tomorrow, what would you want the next one to remember?
+
+For a writer, it might be the edits they make to every draft. For an engineer, it might be why the team ruled out a database migration and what would justify taking another look. Lutz keeps those lessons and decisions in a workspace you control, so a new assistant can pick up where the last one left off.
+
+## How Core powers Lutz Bot
+
+**Lutz Core** is the public Python framework in this repository. It includes a local dashboard, a SQLite database for records and editable Markdown files for standards and notes. AI assistants can read the workspace through the [Model Context Protocol (MCP)](docs/mcp.md). The dashboard also runs on its own.
+
+**Lutz Bot** is Zyori’s private extension of Core. It uses the same Python modules and adds personal workflows, external integrations and a background scheduler called the heartbeat.
+
+The writing workflow shows how the two fit together. Bot compares drafts with published articles. If the published pieces consistently run shorter, Bot can suggest checking for repetition on the next editing pass. Core presents the evidence for review. The author decides whether to make that suggestion a standing preference.
+
+The [public demo](#try-it) lets you try the same review process with flashcards, even without an AI model.
 
 ## How memory works
 
@@ -45,10 +59,10 @@ Press Ctrl+C and run `lutz serve` to start a separate, empty workspace. To keep 
 
 Use **Customize** to hide a section and block its MCP tools without erasing the data. Connected clients may send results to their model providers. The included MCP server is read-only.
 
-## Build on Core
+## Explore the implementation
 
-The [Python package](docs/architecture.md) supplies the context loader, storage, review rules and tools behind the dashboard. A separate application can use those modules with its own standards, integrations and scheduled work. The standalone workspace runs locally for one person.
+The [architecture guide](docs/architecture.md) follows a standard from the browser to an assistant, traces a purchase through a SQLite transaction and shows how to [record and revise a recommendation](docs/architecture.md#preserve-a-recommendation) in Python.
 
-[Workspace guide](docs/guide.md) · [MCP setup](docs/mcp.md) · [Architecture and tests](docs/architecture.md)
+[Workspace guide](docs/guide.md) · [MCP setup](docs/mcp.md) · [Run the tests](docs/architecture.md#make-a-change)
 
 **Source availability** · The source is public for inspection. No open-source license has been granted.
