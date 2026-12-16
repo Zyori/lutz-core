@@ -11,6 +11,7 @@ from . import jobs, review, study, wallets
 from .collection import CollectionStore
 from .context import load_context
 from .db import Database
+from .recommendations import History
 
 SECTIONS = ("study", "collection", "wallets", "jobs")
 
@@ -69,7 +70,7 @@ class Workspace:
         if section not in self.enabled():
             raise ValueError("This section is disabled. Enable it in the dashboard.")
 
-    def context(self, section: str) -> dict:
+    def context(self, section: str, subject: str | None = None) -> dict:
         self.require(section)
         packet = load_context(
             section,
@@ -80,6 +81,7 @@ class Workspace:
         )
         return {
             "notes": packet.render(),
+            "recommendations": History.recall(self.db, section, subject=subject),
             "omitted": packet.omitted_files,
             "approved": review.lessons(self.db, section, RULES),
         }

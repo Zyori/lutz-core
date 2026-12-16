@@ -27,7 +27,7 @@ To connect your actual workspace, remove `--demo`. If you used `--home`, pass th
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `lutz_context` | `{"section":"study"}` | Common notes, the chosen section’s notes and any approved guidance |
+| `lutz_context` | `{"section":"study"}` | Common notes, the chosen section’s notes, approved guidance and a short index of historical advice |
 | `lutz_study` | `{}` | Next question and hint, review count and progress |
 | `lutz_collection` | `{}` | Groups, inventory, estimates and active watches |
 | `lutz_wallets` | `{}` | Public addresses, labels and cached balances |
@@ -48,6 +48,12 @@ The review rule uses recorded outcomes. No background model writes or approves g
 Open the workspace directory from the [guide](guide.md#choose-your-workspace). Edit `LUTZ.md` for general instructions. Put shared preferences in `memory/profile.md` and ongoing decisions in `memory/decisions.md`. Put subject-specific notes in a file like `memory/study.md`.
 
 A good study note might be “Start with one spoken example. Let me try the translation before giving a clue.” Keep credentials out of these files. Context loads up to 48,000 bytes of source text, with omitted files listed separately.
+
+## Revisit an earlier recommendation
+
+Applications using the Python package can record advice locally. The standalone MCP interface stays read-only. Its `recommendations` field is empty until a local application saves a call. It lists up to three recent subjects from the last week in the enabled section. For the latest and original records, newest first, ask for `lutz_context` with `{"section":"study","subject":"listening"}`. A named lookup also finds older records.
+
+Treat these records as historical claims. Verify the evidence before relying on it. Saving advice never edits notes or approves a lesson.
 
 ## Test without a client
 

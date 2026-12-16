@@ -20,10 +20,13 @@ class Tools:
             tools.append(
                 {
                     "name": "lutz_context",
-                    "description": "Read local Markdown notes and approved lessons for one enabled section.",
+                    "description": "Read notes, lessons and past advice. Supply subject for full records.",
                     "inputSchema": {
                         "type": "object",
-                        "properties": {"section": {"type": "string", "enum": enabled}},
+                        "properties": {
+                            "section": {"type": "string", "enum": enabled},
+                            "subject": {"type": "string"},
+                        },
                         "required": ["section"],
                         "additionalProperties": False,
                     },
@@ -41,8 +44,9 @@ class Tools:
         return tools
 
     def call(self, name, args):
-        if name == "lutz_context" and isinstance(args, dict) and set(args) == {"section"}:
-            return self.workspace.context(args["section"])
+        if (name == "lutz_context" and isinstance(args, dict)
+                and set(args) in ({"section"}, {"section", "subject"})):
+            return self.workspace.context(**args)
         if not args:
             for section in DESCRIPTIONS:
                 if name == "lutz_" + section:

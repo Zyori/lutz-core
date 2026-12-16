@@ -17,6 +17,8 @@ def utcnow_iso() -> str:
 
 
 class Database:
+    shared_migrations: tuple[str, ...] = ()
+
     def __init__(self, path: str | Path, migrations_dir: Path | None = None) -> None:
         self.path = Path(path).expanduser().resolve()
         self.migrations_dir = migrations_dir or MIGRATIONS_DIR
@@ -62,7 +64,8 @@ class Database:
                 """
             )
             done = {row["version"] for row in conn.execute("SELECT version FROM schema_migrations")}
-            for sql_file in sorted(self.migrations_dir.glob("*.sql")):
+            shared = [MIGRATIONS_DIR / name for name in self.shared_migrations]
+            for sql_file in shared + sorted(self.migrations_dir.glob("*.sql")):
                 version = sql_file.name
                 if version in done:
                     continue
@@ -83,5 +86,6 @@ class Database:
                     "INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)",
                     (version, utcnow_iso()),
                 )
+                done.add(version)
                 applied_now.append(version)
         return applied_now

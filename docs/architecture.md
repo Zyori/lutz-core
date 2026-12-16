@@ -33,6 +33,23 @@ Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sen
 | How do employer listings become leads? | [Public feed readers and snapshot logic](../src/lutz_core/jobs.py) |
 | Where do tables come from? | [Database](../src/lutz_core/db.py), [SQL migrations](../src/lutz_core/migrations) |
 
+## Preserve a recommendation
+
+A local integration can use [recommendations.record](../src/lutz_core/recommendations.py) to preserve a call it expects to revisit. With an existing `Workspace` named `workspace`, a study application could do this.
+
+```python
+from lutz_core.recommendations import record
+
+call = dict(section="study", subject="listening", stance="Repeat the exercise",
+            confidence="medium", evidence="Two missed intervals", counter_case="Audio cut out",
+            reconsider_if="A clean attempt with working audio")
+first = record(workspace.db, **call)
+record(workspace.db, **{**call, "stance": "Move on", "evidence": "All intervals correct on replay"},
+       previous_id=first["id"], change_kind="evidence", change_reason="The clean attempt passed")
+```
+
+Use stable subjects. Revisions reference the current ID and explain new `evidence`, a `correction` or a changed `objective`. The transaction returns an identical retry and rejects stale edits. It checks the structure of the explanation. It cannot verify the claim. See the [concurrency and context tests](../tests/test_recommendations.py).
+
 ## How the personal installation fits
 
 The package contains the reusable parts of a larger personal system. A separate application consumes the same modules at a pinned Git revision. It supplies its own data directory, migration history and policies. This distinction matters in three places.
