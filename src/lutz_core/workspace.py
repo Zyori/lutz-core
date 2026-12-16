@@ -70,7 +70,7 @@ class Workspace:
         if section not in self.enabled():
             raise ValueError("This section is disabled. Enable it in the dashboard.")
 
-    def context(self, section: str, subject: str | None = None) -> dict:
+    def context(self, section: str, subject: str | None = None, query: str | None = None) -> dict:
         self.require(section)
         packet = load_context(
             section,
@@ -81,7 +81,7 @@ class Workspace:
         )
         return {
             "notes": packet.render(),
-            "recommendations": History.recall(self.db, section, subject=subject),
+            "recommendations": History.recall(self.db, section, subject=subject, query=query),
             "omitted": packet.omitted_files,
             "approved": review.lessons(self.db, section, RULES),
         }

@@ -72,3 +72,26 @@ class RecommendationTests(unittest.TestCase):
             results = list(pool.map(revise, ["Short drill", "Skip today"]))
         self.assertEqual(results.count(None), 1)
         self.assertIn(self.workspace.context("study", "practice")["recommendations"][0], results)
+
+    def test_topic_rollup_keyword_search_and_custom_labels(self):
+        from lutz_core.recommendations import History, prepare
+        with patch("lutz_core.recommendations.utcnow_iso", return_value="2000-01-01T00:00:00+00:00"):
+            old = record(self.db, **dict(self.call, topic="python", subject="100%_loops", stance="Trace carefully"))
+        recent = record(self.db, **dict(self.call, topic="python", subject="dicts", stance="Check keys"))
+        record(self.db, **dict(self.call, section="jobs", topic="python", subject="role", stance="Wait"))
+        # Section-level rollup includes subtopics without leaking across sections.
+        rolled = History.recall(self.db, "study")
+        self.assertEqual([(r["topic"], r["subject"]) for r in rolled], [("python", "dicts")])
+        self.assertFalse(History.recall(self.db, "study", "sql"))
+        # Keyword search finds older records, escapes LIKE wildcards, and caps at 5.
+        tools = Tools(Workspace(self.root))
+        found = tools.call("lutz_context", {"section": "study", "query": "100%_"})["recommendations"]
+        self.assertEqual([(r["id"], r["topic"]) for r in found], [(old["id"], "python")])
+        with self.assertRaises(ValueError):
+            History.recall(self.db, "study", subject="dicts", query="dicts")
+        for i in range(6):
+            record(self.db, **dict(self.call, topic="python", subject=f"item-{i}", stance="Match needle"))
+        self.assertEqual(len(History.recall(self.db, "study", "python", query="needle")), 5)
+        self.assertEqual(recent["id"], History.recall(self.db, "study", "python", "dicts")[0]["id"])
+        with self.assertRaisesRegex(ValueError, "Provide summary"):
+            prepare(**dict(self.call, stance=" ", labels={"stance": "summary"}))

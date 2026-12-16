@@ -22,11 +22,12 @@ def normalize_topic(topic):
     return text(topic, "topic", 64).lower()
 
 
-def prepare(*, section, topic="", previous_id=None, change_kind=None, change_reason=None, **fields):
+def prepare(*, section, topic="", previous_id=None, change_kind=None, change_reason=None, labels=None, **fields):
     """Use the same contract for a standalone record and a domain-specific record."""
     if fields.keys() != LIMITS.keys():
         raise ValueError("Expected " + ", ".join(LIMITS))
-    data = {k: text(fields[k], k, limit) for k, limit in LIMITS.items()}
+    names = labels or {}
+    data = {k: text(fields[k], names.get(k, k), limit) for k, limit in LIMITS.items()}
     if data["counter_case"].casefold() == data["stance"].casefold():
         raise ValueError("Give a distinct counter-case.")
     if previous_id is None:
@@ -80,21 +81,36 @@ class History:
     recent_days = 7
 
     @classmethod
-    def recall(cls, db, section, topic="", subject=None):
-        """Offer a small recent index. A specific lookup returns the original and latest, newest first."""
-        scope = (section, normalize_topic(topic))
+    def recall(cls, db, section, topic="", subject=None, query=None):
+        """Offer a small recent index, keyword search, or original+latest lookup for one subject."""
+        if subject is not None and query is not None:
+            raise ValueError("Specify either subject or query.")
+        clean_topic = normalize_topic(topic)
         with closing(db.connect()) as conn:
-            if subject is None:
-                cutoff = (datetime.now(UTC) - timedelta(days=cls.recent_days)).isoformat(timespec="seconds")
-                rows = conn.execute(f"""SELECT id,subject,created_at,substr(stance,1,160) AS summary
-                    FROM ({cls.source}) r WHERE section=? AND topic=? AND created_at>=?
-                    AND NOT EXISTS (SELECT 1 FROM ({cls.source}) n WHERE n.section=r.section
-                        AND n.topic=r.topic AND n.subject=r.subject AND n.seq>r.seq)
-                    ORDER BY seq DESC LIMIT 3""", (*scope, cutoff))
-            else:
+            if subject is not None:
                 rows = conn.execute(f"""WITH matches AS (
                     SELECT * FROM ({cls.source}) WHERE section=? AND topic=? AND subject=?
                 ) SELECT * FROM matches WHERE seq=(SELECT min(seq) FROM matches)
                     OR seq=(SELECT max(seq) FROM matches) ORDER BY seq DESC""",
-                    (*scope, text(subject, "subject", LIMITS["subject"])))
+                    (section, clean_topic, text(subject, "subject", LIMITS["subject"])))
+            elif query is not None:
+                needle = text(query, "query", LIMITS["subject"])
+                pattern = "%" + needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+                topic_sql = "AND topic=? " if clean_topic else ""
+                params = (section, clean_topic, pattern, pattern) if clean_topic else (section, pattern, pattern)
+                rows = conn.execute(f"""SELECT id,topic,subject,created_at,substr(stance,1,160) AS summary
+                    FROM ({cls.source}) r WHERE section=? {topic_sql}
+                    AND (subject LIKE ? ESCAPE '\\' OR stance LIKE ? ESCAPE '\\')
+                    AND NOT EXISTS (SELECT 1 FROM ({cls.source}) n WHERE n.section=r.section
+                        AND n.topic=r.topic AND n.subject=r.subject AND n.seq>r.seq)
+                    ORDER BY created_at DESC, seq DESC LIMIT 5""", params)
+            else:
+                cutoff = (datetime.now(UTC) - timedelta(days=cls.recent_days)).isoformat(timespec="seconds")
+                topic_sql = "AND topic=? " if clean_topic else ""
+                params = (section, clean_topic, cutoff) if clean_topic else (section, cutoff)
+                rows = conn.execute(f"""SELECT id,topic,subject,created_at,substr(stance,1,160) AS summary
+                    FROM ({cls.source}) r WHERE section=? {topic_sql}AND created_at>=?
+                    AND NOT EXISTS (SELECT 1 FROM ({cls.source}) n WHERE n.section=r.section
+                        AND n.topic=r.topic AND n.subject=r.subject AND n.seq>r.seq)
+                    ORDER BY created_at DESC, seq DESC LIMIT 3""", params)
             return [{key: row[key] for key in row.keys() if key != "seq"} for row in rows]

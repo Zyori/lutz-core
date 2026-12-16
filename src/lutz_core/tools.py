@@ -20,12 +20,13 @@ class Tools:
             tools.append(
                 {
                     "name": "lutz_context",
-                    "description": "Read notes, lessons and past advice. Supply subject for full records.",
+                    "description": "Read notes, lessons and past advice. Supply subject for full records or query to search older calls.",
                     "inputSchema": {
                         "type": "object",
                         "properties": {
                             "section": {"type": "string", "enum": enabled},
                             "subject": {"type": "string"},
+                            "query": {"type": "string"},
                         },
                         "required": ["section"],
                         "additionalProperties": False,
@@ -45,7 +46,7 @@ class Tools:
 
     def call(self, name, args):
         if (name == "lutz_context" and isinstance(args, dict)
-                and set(args) in ({"section"}, {"section", "subject"})):
+                and set(args) in ({"section"}, {"section", "subject"}, {"section", "query"})):
             return self.workspace.context(**args)
         if not args:
             for section in DESCRIPTIONS:

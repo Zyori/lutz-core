@@ -51,7 +51,7 @@ A good study note might be “Start with one spoken example. Let me try the tran
 
 ## Revisit an earlier recommendation
 
-Applications using the Python package can record advice locally. The standalone MCP interface stays read-only. Its `recommendations` field is empty until a local application saves a call. It lists up to three recent subjects from the last week in the enabled section. For the latest and original records, newest first, ask for `lutz_context` with `{"section":"study","subject":"listening"}`. A named lookup also finds older records.
+Applications using the Python package can record advice locally. The standalone MCP interface stays read-only. Its `recommendations` field is empty until a local application saves a call. It lists up to three recent subjects from the last week in the enabled section, including each item's `topic`. Pass `{"section":"study","query":"listening"}` to search up to five older subjects or stances, or `{"section":"study","subject":"listening"}` for the latest and original records, newest first.
 
 Treat these records as historical claims. Verify the evidence before relying on it. Saving advice never edits notes or approves a lesson.
 
