@@ -10,6 +10,12 @@ Browser ── HTTP ── app.py ──────────────┐
 MCP client ── stdio ── protocol + tools ┘        └────── context ───────── Markdown
 ```
 
+## Follow an Engineering standard
+
+The [dashboard](../src/lutz_core/web/desk.js) offers three example answers for each section. Saving joins the questions and answers into Markdown. The [workspace](../src/lutz_core/workspace.py) checks the section and derives the filename. The [standard writer](../src/lutz_core/standards.py) checks the revision under the workspace write lock, then replaces the file atomically. A stale tab cannot silently replace a newer dashboard edit. External editors do not take that lock.
+
+On each `lutz_context` request, the [loader](../src/lutz_core/context.py) reads `LUTZ.md`, the selected standard if present, then shared and section notes. The first two take priority within the 48,000-byte source budget. Optional notes that do not fit appear in `omitted`. Approved lessons and prior recommendations are returned separately. The package does not run a model or require embeddings.
+
 ## Trace a watchlist purchase
 
 Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sends a watch ID and a price. It never sends an entire inventory record.
@@ -25,7 +31,7 @@ Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sen
 
 | Question | Code |
 | --- | --- |
-| What changes when I hide a section? | [Workspace.enabled and require](../src/lutz_core/workspace.py), [tool discovery](../src/lutz_core/tools.py) |
+| What changes when a section is hidden? | [Workspace.enabled and require](../src/lutz_core/workspace.py), [tool discovery](../src/lutz_core/tools.py) |
 | How does a card become due? | [Study journal and scheduler](../src/lutz_core/study.py) |
 | Can a stale suggestion be approved? | [Review decisions and evidence IDs](../src/lutz_core/review.py) |
 | What goes to the assistant? | [Context selection](../src/lutz_core/context.py), [MCP transport](../src/lutz_core/protocol.py) |

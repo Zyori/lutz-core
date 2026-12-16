@@ -7,13 +7,14 @@ import json
 from contextlib import closing
 from pathlib import Path
 
-from . import jobs, review, study, wallets
+from . import jobs, review, standards, study, wallets
 from .collection import CollectionStore
 from .context import load_context
 from .db import Database
 from .recommendations import History
 
-SECTIONS = ("study", "collection", "wallets", "jobs")
+RECORDS = ("study", "collection", "wallets")
+SECTIONS = ("engineering", "design", *RECORDS, "jobs")
 
 
 def study_rule(conn, start, now, recent):
@@ -43,6 +44,7 @@ class Workspace:
         self.root = root.expanduser().resolve()
         self.db = Database(self.root / "workspace.sqlite")
         self.collection = CollectionStore(self.db)
+        self.standards = self.root / "standards"
         self.notes = self.root / "memory"
         self.notes.mkdir(mode=0o700, exist_ok=True)
         self.guide = self.root / "LUTZ.md"
@@ -72,9 +74,13 @@ class Workspace:
 
     def context(self, section: str, subject: str | None = None, query: str | None = None) -> dict:
         self.require(section)
+        path = self.standards / f"{section}.md"
+        standard = standards.read(path)
+        if "error" in standard:
+            raise ValueError(standard["error"])
         packet = load_context(
             section,
-            standards={section: ()},
+            standards={section: (f"standards/{path.name}",) if standard["revision"] else ()},
             lutz_doc_path=self.guide,
             standards_dir=self.root,
             memory_dir=self.notes,
@@ -102,7 +108,8 @@ class Workspace:
 
     def dashboard(self) -> dict:
         enabled = self.enabled()
-        state = {name: self.records(name) for name in enabled if name != "jobs"}
+        state = {name: self.records(name) for name in enabled if name in RECORDS}
+        state["standards"] = {name: standards.read(self.standards / f"{name}.md") for name in enabled}
         if "study" in enabled:
             state["review"] = review.review(self.db, RULES)["proposals"]
         return {"sections": SECTIONS, "enabled": enabled, **state}
@@ -113,6 +120,10 @@ class Workspace:
             return self.toggle(fields["name"], fields["enabled"])
         section, _, verb = action.partition(".")
         self.require(section)
+        if verb == "standard":
+            return standards.save(
+                self.db, self.standards / f"{section}.md", fields["text"], fields["revision"]
+            )
         if section == "study":
             if verb == "add":
                 return study.add_card(

@@ -19,24 +19,30 @@ In the virtual environment from the [quick start](../README.md#try-it), run `com
 }
 ```
 
-Restart the client and ask “Use Lutz to tell me what’s on my watchlist and how much I wanted to pay.” A fresh demo contains **Studio B · Live sessions** with a **$35** target.
+Restart the client and ask “Use Lutz to list the watchlist entries and their target prices.” A fresh demo contains **Studio B · Live sessions** with a **$35** target.
 
 To connect your actual workspace, remove `--demo`. If you used `--home`, pass the same absolute directory to both commands. Only connect clients you trust with the enabled records. The client may send results to its model provider.
+
+## Check a standard
+
+Save a rule in **Standards → Engineering**. Ask the client to call `lutz_context` with `{"section":"engineering"}` and quote the rule. Look for `standards/engineering.md` in the returned `notes`. Change the rule and call again. The new text replaces the old one on the next read. A request for `{"section":"design"}` leaves out the Engineering standard.
+
+A client must request context to receive it. A standard guides the assistant but cannot enforce its behavior. A client can request any enabled section separately. Disabling a section cannot retract content already delivered.
 
 ## Available tools
 
 | Tool | Input | Result |
 | --- | --- | --- |
-| `lutz_context` | `{"section":"study"}` | Common notes, the chosen section’s notes, approved guidance and a short index of historical advice |
+| `lutz_context` | `{"section":"study"}` | Shared notes, the selected standard and section notes, approved guidance and a short index of historical advice |
 | `lutz_study` | `{}` | Next question and hint, review count and progress |
 | `lutz_collection` | `{}` | Groups, inventory, estimates and active watches |
 | `lutz_wallets` | `{}` | Public addresses, labels and cached balances |
 
-The section names are `study`, `collection`, `wallets` and `jobs`. Jobs supports notes only. The assistant cannot initiate network lookups. A disabled section is excluded from tool discovery and rejected on access, including from an already open session. Refresh your client’s tool list if it caches the old names.
+The section names are `engineering`, `design`, `study`, `collection`, `wallets` and `jobs`. Engineering, Design and Jobs support context only. The assistant cannot initiate network lookups. A disabled section is excluded from tool discovery and rejected on access, including from an already open session. Refresh your client’s tool list if it caches the old names.
 
 ## See how memory works
 
-1. Start a fresh demo. Answer two different cards incorrectly. This creates a proposed coaching note.
+1. Open **Study** in a fresh demo. Answer two different cards incorrectly. This creates a proposed coaching note.
 2. Ask your client to call `lutz_context` with `{"section":"study"}`. The `approved` field is empty.
 3. Choose **Remember** in the dashboard. Call the same tool again. The suggested teaching preference now appears.
 4. Choose **Forget**. The next call excludes the lesson. Existing conversations in your client keep whatever they already received.
@@ -47,7 +53,7 @@ The review rule uses recorded outcomes. No background model writes or approves g
 
 Open the workspace directory from the [guide](guide.md#choose-your-workspace). Edit `LUTZ.md` for general instructions. Put shared preferences in `memory/profile.md` and ongoing decisions in `memory/decisions.md`. Put subject-specific notes in a file like `memory/study.md`.
 
-A good study note might be “Start with one spoken example. Let me try the translation before giving a clue.” Keep credentials out of these files. Context loads up to 48,000 bytes of source text, with omitted files listed separately.
+A good study note might be “Start with one spoken example. Wait for a translation attempt before giving a clue.” Keep credentials out of these files. Context loads up to 48,000 bytes of source text, with omitted files listed separately.
 
 ## Revisit an earlier recommendation
 

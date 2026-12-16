@@ -75,3 +75,39 @@ aside strong { display: block; font-size: 56px; font-weight: 500; line-height: 1
   form label { flex-basis: 100%; }
   form button { width: 100%; }
 }
+
+.standards { display: grid; grid-template-columns: 22% minmax(0,1fr); gap: 8%; }
+.topics { border-right: 1px solid var(--rule); padding-right: 24px; }
+.topics button { width: 100%; text-align: left; color: var(--quiet); border: 0; margin-bottom: 4px; }
+.topics span { float: right; color: var(--mint); }
+.topics button[aria-pressed=true] { color: var(--mint); background: #10251f; }
+.topics button:hover { color: var(--paper); }
+#topic { display: none; }
+.editor h1 { font-size: clamp(32px, 4vw, 44px); margin: 8px 0 12px; }
+.editor form { display: grid; gap: 20px; margin: 24px 0 8px; }
+.editor label { color: var(--paper); font-weight: 550; }
+.editor .row { margin: 0; }
+.editor code { font-size: 14px; color: var(--quiet); }
+textarea {
+  font: 400 16px/1.5 system-ui, sans-serif;
+  resize: vertical;
+  width: 100%;
+  min-height: 72px;
+  color: var(--paper);
+  background: #0c151c;
+  border: 1px solid #465764;
+  border-radius: 9px;
+  padding: 10px 14px;
+  field-sizing: content;
+}
+textarea[name=text] { min-height: 300px; }
+textarea:hover { border-color: var(--mint); }
+@media (max-width: 800px) {
+  .standards { display: block; }
+  .topics { display: none; }
+  #topic { display: block; width: 100%; margin-bottom: 24px; }
+}
+@media (max-width: 379px) {
+  nav { display: grid; grid-template-columns: repeat(3, auto); gap: 0 12px; justify-content: start; }
+  .editor .row { gap: 8px; }
+}

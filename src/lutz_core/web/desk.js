@@ -1,6 +1,7 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
-const names = {study: "Study", collection: "Collection", wallets: "Wallets", jobs: "Jobs"};
+const names = {standards: "Standards", engineering: "Engineering", design: "Design",
+  study: "Study", collection: "Collection", wallets: "Wallets", jobs: "Jobs"};
 const escapeText = text => String(text).replaceAll("&", "&amp;").replaceAll('"', "&quot;")
   .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 const money = value => value == null ? "Unpriced" : "$" + escapeText(value);
@@ -113,13 +114,119 @@ function jobs() {
     Only the board name goes to the provider.</p>${form("jobs.search", fields, "Search")}${rows}`;
 }
 
+const starters = {
+  engineering: [
+    ["How should a change begin?", "Show the current behavior with a small example. Describe what should happen instead."],
+    ["When should the assistant ask first?", "Ask before adding a dependency, changing a public API or deploying."],
+    ["What counts as done?", "Run the relevant tests and repeat the example. Report any checks that could not run."],
+  ],
+  design: [
+    ["Who is the screen for?", "Design for a first-time visitor on a phone. Make the next action easy to find."],
+    ["What should stand out?", "Give the main action a clear label. Use the existing type and colors for everything else."],
+    ["How should the design be checked?", "Try the main task with a keyboard and on a small screen. Check empty and error states."],
+  ],
+  study: [
+    ["Where should a lesson start?", "Ask what the learner already knows."],
+    ["How much help is useful?", "Offer one hint before revealing the answer."],
+    ["How should practice end?", "Ask the learner to explain the idea in a new example."],
+  ],
+  collection: [
+    ["What makes two items comparable?", "Match the edition and condition before comparing prices."],
+    ["Which prices count?", "Prefer completed sales. Label asking prices separately."],
+    ["How should gaps be handled?", "Show the date and source of each estimate. Leave unknown values blank."],
+  ],
+  wallets: [
+    ["What belongs in a summary?", "Group balances by network and keep the original units."],
+    ["How fresh should readings be?", "Show the observation time. Flag balances older than an hour."],
+    ["What should stay private?", "Use wallet labels in summaries and leave out full addresses."],
+  ],
+  jobs: [
+    ["What makes a role a fit?", "Prioritize roles with hands-on work and a clear path to more responsibility."],
+    ["Which constraints matter?", "Check location, working hours and travel requirements."],
+    ["How should roles be compared?", "Give one reason to apply and one open question for each role."],
+  ],
+};
+let section, dirty = false;
+
+function standards() {
+  if (!state.enabled.includes(section)) section = state.enabled[0];
+  const current = state.standards[section];
+  const title = names[section];
+  const choices = state.enabled.map(name => {
+    const item = state.standards[name];
+    const mark = item.error ? "!" : item.text ? "✓" : "";
+    return `<button data-section="${name}" aria-pressed="${section === name}">${names[name]}<span>${mark}</span></button>`;
+  }).join("");
+  const options = state.enabled.map(name =>
+    `<option value="${name}" ${name === section ? "selected" : ""}>${names[name]}</option>`).join("");
+  const editor = current.text ?
+    `<label>Markdown<textarea name="text" rows="12" required>${escapeText(current.text)}</textarea></label>` :
+    starters[section].map(([question, answer], i) =>
+      `<label>${question}<textarea name="answer${i}" required rows="2">${escapeText(answer)}</textarea></label>`).join("");
+  return `<div class="standards">
+    <div class="topics" role="group" aria-label="Standards">${choices}</div>
+    <select id="topic" aria-label="Standard">${options}</select>
+    <div class="editor">
+      <small role="status">${current.error ? "Check file" : current.text ? "Saved" : "Starter · Unsaved"}</small>
+      <h1>${title} standard</h1>
+      ${current.error ? `<p>${escapeText(current.error)}</p>` : `
+      <p>${current.text ? "Changes apply the next time an assistant reads " + title + " context." :
+        "Edit these examples to guide your assistant. Saving makes them available in " + title + " only."}</p>
+      <form data-action="${section}.standard">
+        ${editor}
+        <div class="row"><button class="primary">${current.text ? "Save changes" : "Save standard"}</button>
+        <code>standards/${section}.md</code></div>
+      </form>
+      <details ${current.text ? "open" : ""}><summary>Use with an assistant</summary>
+        <p>Connect Lutz via MCP, then ask “Call lutz_context for ${section} and summarize the standard.”</p>
+      </details>`}
+    </div>
+  </div>`;
+}
+
+function canLeave() {
+  return !dirty || confirm("Discard unsaved changes to the standard?");
+}
+
+window.addEventListener("beforeunload", event => {
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+$("#desk").oninput = ({target}) => {
+  if (target.matches(".standards textarea")) {
+    dirty = true;
+    $(".editor small").textContent = "Unsaved changes";
+  }
+};
+function chooseSection(name) {
+  if (name !== section && canLeave()) {
+    section = name;
+    render();
+  }
+  $("#topic").value = section;
+}
+$("#desk").onclick = ({target}) => {
+  const choice = target.closest("[data-section]");
+  if (choice) chooseSection(choice.dataset.section);
+};
+$("#desk").onchange = ({target}) => {
+  if (target.id === "topic") chooseSection(target.value);
+};
+
 function render() {
-  if (!state.enabled.includes(active)) active = state.enabled[0];
-  $("nav").innerHTML = state.enabled.map(name =>
+  dirty = false;
+  $("#error").textContent = "";
+  const views = {standards, study:practice, collection, wallets, jobs};
+  const tabs = state.enabled.filter(name => name in views);
+  if (state.enabled.length) tabs.unshift("standards");
+  if (!tabs.includes(active)) active = tabs[0];
+  $("nav").innerHTML = tabs.map(name =>
     `<button data-tab="${name}" aria-pressed="${name === active}">${names[name]}</button>`).join("");
   $("#switches").innerHTML = state.sections.map(name =>
     `<label><input type="checkbox" value="${name}" ${state.enabled.includes(name) ? "checked" : ""}>${names[name]}</label>`).join("");
-  $("#desk").innerHTML = active ? ({study:practice, collection, wallets, jobs})[active]() :
+  $("#desk").innerHTML = active ? views[active]() :
     "<h1>Choose a section</h1><p>Use Customize to show a section. Hidden records stay saved.</p>";
   if (active === "jobs" && search) {
     for (const [name, value] of Object.entries(search.fields)) $("form").elements[name].value = value;
@@ -136,18 +243,24 @@ $("#settings").onclick = () => {
   $("#settings").setAttribute("aria-expanded", String(!$("#switches").hidden));
 };
 $("#switches").onchange = async ({target}) => {
+  if (!canLeave()) {
+    target.checked = !target.checked;
+    return;
+  }
+  $("main").inert = true;
   try {
     await request("toggle", {name:target.value, enabled:target.checked});
     render();
   } catch (error) {
     target.checked = !target.checked;
     report(error);
+  } finally {
+    $("main").inert = false;
   }
 };
 $("nav").onclick = ({target}) => {
-  if (target.dataset.tab) {
+  if (target.dataset.tab && target.dataset.tab !== active && canLeave()) {
     active = target.dataset.tab;
-    $("#error").textContent = "";
     render();
   }
 };
@@ -155,7 +268,12 @@ $("#desk").onsubmit = async event => {
   event.preventDefault();
   const el = event.target;
   const {action} = el.dataset;
-  const fields = Object.fromEntries(new FormData(el));
+  let fields = Object.fromEntries(new FormData(el));
+  if (action === section + ".standard") {
+    const text = fields.text ?? "# " + names[section] + "\n\n" + starters[section].map(([question], i) =>
+      "## " + question + "\n\n" + fields["answer" + i].trim()).join("\n\n");
+    fields = {text, revision:state.standards[section].revision};
+  }
   if (action === "study.answer") {
     fields.lesson = Number(fields.lesson);
     fields.card_id = Number(fields.card_id);
@@ -163,6 +281,7 @@ $("#desk").onsubmit = async event => {
   fields.request_id = el.dataset.id ||= crypto.randomUUID();
   const button = el.querySelector("button");
   button.disabled = true;
+  $("main").inert = active === "standards";
   try {
     const result = await request(action, fields);
     if (action === "study.answer") lastAnswer = result;
@@ -172,6 +291,8 @@ $("#desk").onsubmit = async event => {
   } catch (error) {
     report(error);
     button.disabled = false;
+  } finally {
+    $("main").inert = false;
   }
 };
 request("state").then(render).catch(report);

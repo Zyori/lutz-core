@@ -20,7 +20,10 @@ class Tools:
             tools.append(
                 {
                     "name": "lutz_context",
-                    "description": "Read notes, lessons and past advice. Supply subject for full records or query to search older calls.",
+                    "description": (
+                        "Read the selected standard, notes, approved lessons and past advice. "
+                        "Supply subject for full records or query to search older calls."
+                    ),
                     "inputSchema": {
                         "type": "object",
                         "properties": {
