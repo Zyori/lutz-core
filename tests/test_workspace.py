@@ -66,11 +66,22 @@ class WorkspaceTests(unittest.TestCase):
             "isRemote": True,
             "jobUrl": "https://example.org/art",
         }
-        response = self.enterContext(patch.object(jobs, "urlopen")).return_value.__enter__.return_value
+        opener = self.enterContext(patch("lutz_core.transport.build_opener")).return_value
+        response = opener.open.return_value.__enter__.return_value
+        with patch.object(jobs, "MAX_BYTES", 3), self.assertRaisesRegex(ValueError, "size limit"):
+            response.read.return_value = b"abcd"
+            jobs.fetch("studio")
+        response.read.assert_called_once_with(4)
         response.read.return_value = json.dumps({"jobs": [row, dict(row, isListed=False)]}).encode()
         result = jobs.search("ashby/studio", "director", "remote")
         self.assertEqual(result["matches"], 1)
         self.assertEqual(jobs.search("studio", "designer")["matches"], 0)
+        response.read.return_value = json.dumps({"jobs": [
+            None, {"title": None}, dict(row, location=None, secondaryLocations=None),
+            dict(row, location={"name": None}, secondaryLocations=[None, {"location": "Paris"}]),
+        ]}).encode()
+        self.assertEqual(jobs.search("studio", "director", "remote")["matches"], 2)
+        self.assertEqual(jobs.search("studio", "director", "paris")["matches"], 1)
         with self.assertRaises(ValueError):
             jobs.search("https://example.org", "engineer")
         with self.assertRaises(ValueError):

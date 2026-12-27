@@ -15,7 +15,9 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import Request
+
+from .transport import read_url
 
 MAX_BYTES = 24_000_000
 
@@ -32,14 +34,11 @@ def fetch(board: str) -> list[dict]:
     req = Request(
         url, headers={"User-Agent": "Lutz/1.0 (personal job feed reader)", "Accept": "application/json"}
     )
-    with urlopen(req, timeout=10) as response:
-        raw = response.read(MAX_BYTES + 1)
-    if len(raw) > MAX_BYTES:
-        raise ValueError("Oversize board")
+    raw = read_url(req, timeout=10, limit=MAX_BYTES)
     rows = json.loads(raw)["jobs"]
     if not isinstance(rows, list):
         raise TypeError("Invalid jobs")
-    return [row for row in rows if row.get("isListed") is not False]
+    return [row for row in rows if isinstance(row, dict) and row.get("isListed") is not False]
 
 
 def _scan(company: str, *, reader: Callable) -> tuple[str, int | None, dict, str | None]:
@@ -187,19 +186,42 @@ def details(row: dict) -> tuple[str, str, str | None]:
     return title, link, published
 
 
+def listings(rows):
+    """Skip malformed postings but report a board with no readable listings."""
+    invalid = valid = False
+    for row in rows:
+        if isinstance(row, dict) and row.get("isListed") is False:
+            continue
+        try:
+            title, link, published = details(row)
+        except (KeyError, TypeError, ValueError, AttributeError):
+            invalid = True
+            continue
+        valid = True
+        yield row, title, link, published
+    if invalid and not valid:
+        raise ValueError("No valid job listings")
+
+
+def locations(row):
+    primary = row.get("location")
+    names = [primary.get("name") if isinstance(primary, dict) else primary]
+    secondary = row.get("secondaryLocations")
+    if isinstance(secondary, list):
+        names.extend(item.get("location") for item in secondary if isinstance(item, dict))
+    return [name.strip() for name in names if isinstance(name, str) and name.strip() and len(name) <= 1000]
+
+
 def search(board: str, keyword: str, location: str = "") -> dict:
     """Search one public employer feed locally. Search terms stay on this machine."""
     rows = fetch(board)
     matches = []
-    for row in rows:
-        title, link, published = details(row)
-        place = row["location"]
-        places = [place["name"] if isinstance(place, dict) else place]
-        places.extend(item["location"] for item in row.get("secondaryLocations", []))
-        if row.get("isRemote"):
+    for row, title, link, published in listings(rows):
+        places = locations(row)
+        if row.get("isRemote") is True:
             places.append("Remote")
-        if keyword.casefold() in title.casefold() and any(
-            location.casefold() in p.casefold() for p in places
+        if keyword.casefold() in title.casefold() and (
+            not location or any(location.casefold() in p.casefold() for p in places)
         ):
             matches.append(
                 {"title": title, "url": link, "location": " · ".join(places), "published": published}

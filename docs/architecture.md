@@ -27,6 +27,8 @@ Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sen
 
 [The collection tests](../tests/test_collection.py) interrupt the transaction and then retry concurrently. They assert that the purchase produces exactly one inventory record. Costs and estimates use integer cents in SQLite and decimal strings at the boundary.
 
+An item or watchlist edit includes its ID, group and title. Omitted optional fields retain their stored values inside the same transaction. An empty list clears tags or sources. An empty string clears text. A missing valuation keeps its prior source and observation date unless changes to the lot require new pricing.
+
 ## Read the rest by question
 
 | Question | Code |
@@ -36,7 +38,7 @@ Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sen
 | Can a stale suggestion be approved? | [Review decisions and evidence IDs](../src/lutz_core/review.py) |
 | What goes to the assistant? | [Context selection](../src/lutz_core/context.py), [MCP transport](../src/lutz_core/protocol.py) |
 | How are provider calls bounded? | [Wallet cache and cooldowns](../src/lutz_core/wallets.py), [RPC transport](../src/lutz_core/rpc.py) |
-| How do employer listings become leads? | [Public feed readers and snapshot logic](../src/lutz_core/jobs.py) |
+| How do employer listings become leads? | [Public feed readers and snapshot logic](../src/lutz_core/jobs.py) use [bounded HTTP reads](../src/lutz_core/transport.py) without redirects, skip invalid postings and retain valid locations |
 | Where do tables come from? | [Database](../src/lutz_core/db.py), [SQL migrations](../src/lutz_core/migrations) |
 
 ## Preserve a recommendation
@@ -54,7 +56,7 @@ record(workspace.db, **{**call, "stance": "Move on", "evidence": "All intervals 
        previous_id=first["id"], change_kind="evidence", change_reason="The clean attempt passed")
 ```
 
-Use stable subjects. Revisions reference the current ID and explain new `evidence`, a `correction` or a changed `objective`. The transaction returns an identical retry and rejects stale edits. It checks the structure of the explanation. It cannot verify the claim. See the [concurrency and context tests](../tests/test_recommendations.py).
+Use stable subjects. Revisions reference the current ID and explain new `evidence`, a `correction` or a changed `objective`. The transaction returns an identical retry and rejects stale edits. An objective revision must preserve the prior evidence. It checks the structure of the explanation. It cannot verify the claim. See the [concurrency and context tests](../tests/test_recommendations.py).
 
 ## How the personal installation fits
 

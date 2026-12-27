@@ -49,6 +49,32 @@ class CollectionTests(unittest.TestCase):
         self.assertIsNone(unpriced["delta_dollars"])
         self.assertEqual(reopened.list_groups()[0]["priced_items"], 1)
 
+    def test_edits_keep_omitted_fields_and_clear_explicit_values(self):
+        args = dict(group_key="vinyl", title="Record")
+        item = self.store.save_item(**args, quantity=3, subtitle="Blue pressing", tags=["jazz"],
+            image_url="cover.jpg", status="sold", sold_dollars="45", sold_date="2025",
+            cost_basis_verified=False, storage_location="Shelf", cost_dollars="0",
+            est_value_dollars="50", est_value_source="appraisal")
+        patch = dict(args, item_id=item["item_id"])
+        with ThreadPoolExecutor(2) as pool:
+            futures = [pool.submit(self.store.save_item, **patch, **edit)
+                       for edit in ({"notes": "checked"}, {"condition": "good"})]
+            for future in futures:
+                future.result()
+        edited = CollectionStore(Database(self.file)).save_item(**patch, est_value_dollars="50")
+        self.assertEqual((edited["notes"], edited["condition"]), ("checked", "good"))
+        for key in ("quantity", "subtitle", "tags", "image_url", "status", "sold_date", "sold_dollars",
+                    "cost_basis_verified", "storage_location", "cost_dollars", "est_value_source", "valuations"):
+            self.assertEqual(edited[key], item[key], key)
+        cleared = self.store.save_item(**patch, tags=[], image_url="", sold_dollars=None)
+        self.assertEqual((cleared["tags"], cleared["image_url"], cleared["sold_dollars"]), ([], "", None))
+        watch = self.store.save_watchlist(**args, status="paused", priority="high", sources=["local"],
+            image_url="cover.jpg", check_cadence_days=21, target_max_dollars="15", last_seen_dollars="20")
+        changed = self.store.save_watchlist(**args, watch_id=watch["watch_id"], notes="wait")
+        for key in ("status", "priority", "sources", "image_url", "check_cadence_days",
+                    "target_max_dollars", "last_seen_dollars"):
+            self.assertEqual(changed[key], watch[key], key)
+
     def test_atomic_acquisition_and_duplicate_delivery(self):
         params = {
             "group_key": "vinyl",

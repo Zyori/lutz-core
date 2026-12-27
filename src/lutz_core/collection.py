@@ -23,6 +23,7 @@ VALID_WATCH_PRIORITIES = ("grail", "high", "normal", "low")
 
 PRIORITY_ORDER_SQL = "CASE priority WHEN 'grail' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END"
 STALE_MANUAL_DAYS = 30
+_UNSET: Any = object()
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
 _DATE_RE = re.compile(r"^(\d{4})(-\d{2})?(-\d{2})?$")
@@ -181,6 +182,16 @@ def _watch_row_to_dict(row: Any) -> dict[str, Any]:
     }
 
 
+def _field(previous, name, value, default=""):
+    return previous.get(name, default) if value is _UNSET else value
+
+
+def _amount(previous, name, dollars):
+    if dollars is _UNSET:
+        return previous.get(f"{name}_cents")
+    return dollars_to_cents(dollars, f"{name}_dollars")
+
+
 def _request(conn: sqlite3.Connection, key: str | None, record: str, values: dict) -> str | None:
     """Remember public client writes in the same transaction as the underlying mutation."""
     if key is None:
@@ -288,7 +299,7 @@ class CollectionStore:
         if catalog_id:
             raise PolicyError("A linked catalog is required for catalog_id")
 
-    def _pricing(self, catalog, finish, grader, mode):
+    def _pricing(self, catalog, finish, grader, mode, *, previous):
         if mode not in (None, "manual"):
             raise PolicyError("Use manual valuation for unlinked items")
         return "manual", None, {}
@@ -300,89 +311,78 @@ class CollectionStore:
         item_id: str | None = None,
         group_key: str,
         title: str,
-        subtitle: str = "",
-        catalog_id: str | None = None,
-        finish: str = "standard",
-        quantity: int = 1,
-        status: str = "owned",
-        acquired_date: str = "",
-        acquired_from: str = "",
-        cost_dollars: object = None,
-        cost_basis_verified: bool = True,
+        subtitle: str = _UNSET,
+        catalog_id: str | None = _UNSET,
+        finish: str = _UNSET,
+        quantity: int = _UNSET,
+        status: str = _UNSET,
+        acquired_date: str = _UNSET,
+        acquired_from: str = _UNSET,
+        cost_dollars: object = _UNSET,
+        cost_basis_verified: bool = _UNSET,
         est_value_dollars: object = None,
         valuation_mode: str | None = None,
         est_value_source: str = "",
-        sold_date: str = "",
-        sold_dollars: object = None,
-        condition: str = "",
-        grader: str = "",
-        grade: str = "",
-        cert_number: str = "",
-        storage_location: str = "",
-        image_url: str = "",
+        sold_date: str = _UNSET,
+        sold_dollars: object = _UNSET,
+        condition: str = _UNSET,
+        grader: str = _UNSET,
+        grade: str = _UNSET,
+        cert_number: str = _UNSET,
+        storage_location: str = _UNSET,
+        image_url: str = _UNSET,
         request_id: str | None = None,
-        notes: str = "",
-        tags: Any = None,
+        notes: str = _UNSET,
+        tags: Any = _UNSET,
         _conn: sqlite3.Connection | None = None,
         **pricing_options,
     ) -> dict[str, Any]:
         clean_title = title.strip()
         if not clean_title:
             raise PolicyError("item title is required")
-        qty = int(quantity)
-        if qty < 1 or qty > 10000:
-            raise PolicyError("quantity must be between 1 and 10000")
-        if status not in VALID_ITEM_STATUSES:
-            raise PolicyError(f"status must be one of {VALID_ITEM_STATUSES}")
-        clean_finish = (finish or "standard").strip().lower()
-        clean_acq_date = _clean_date(acquired_date, "acquired_date")
-        clean_sold_date = _clean_date(sold_date, "sold_date")
-        cost_cents = dollars_to_cents(cost_dollars, "cost_dollars", allow_none=True)
-        est_cents = dollars_to_cents(est_value_dollars, "est_value_dollars", allow_none=True)
-        sold_cents = dollars_to_cents(sold_dollars, "sold_dollars", allow_none=True)
-        clean_grader = grader.strip().upper()
-        clean_grade = grade.strip()
-        clean_tags = _clean_str_list(tags)
-        clean_cat = (catalog_id or "").strip() or None
         now = utcnow_iso()
         with self.db.transaction() if _conn is None else nullcontext(_conn) as conn:
             gkey = self._require_group(conn, group_key)
+            previous = {}
+            if item_id:
+                row = conn.execute("SELECT * FROM collector_items WHERE item_id=?", (item_id.strip(),)).fetchone()
+                if row is None:
+                    raise KeyError(f"item not found: {item_id}")
+                previous = dict(row)
+            iid = previous.get("item_id") or f"col_{secrets.token_hex(6)}"
+            qty = int(_field(previous, "quantity", quantity, 1))
+            if qty < 1 or qty > 10000:
+                raise PolicyError("quantity must be between 1 and 10000")
+            status = _field(previous, "status", status, "owned")
+            if status not in VALID_ITEM_STATUSES:
+                raise PolicyError(f"status must be one of {VALID_ITEM_STATUSES}")
+            clean_finish = (_field(previous, "finish", finish) or "standard").strip().lower()
+            clean_grader = _field(previous, "grader", grader).strip().upper()
+            clean_cat = (_field(previous, "catalog_id", catalog_id) or "").strip() or None
             mode, quote, extensions = self._pricing(
-                self._catalog(conn, clean_cat), clean_finish, clean_grader, valuation_mode, **pricing_options
+                self._catalog(conn, clean_cat), clean_finish, clean_grader, valuation_mode,
+                previous=previous, **pricing_options,
             )
+            est_cents = dollars_to_cents(est_value_dollars, "est_value_dollars")
             val_source = est_value_source.strip()
             val_as_of = ""
             val_confidence = "estimate"
             if est_cents is not None:
                 val_source = val_source or "manual"
                 val_as_of = now
-            elif quote:
+            elif quote and (not previous or qty != previous["quantity"]
+                            or clean_cat != previous["catalog_id"] or clean_finish != previous["finish"]
+                            or mode != previous["valuation_mode"] or previous["est_value_cents"] is None):
                 unit_cents, val_source, val_as_of = quote
                 est_cents = int(unit_cents) * qty
                 val_as_of = val_as_of or now
                 val_confidence = "market_api"
-            log_valuation = est_cents is not None
-
-            if item_id:
-                existing = conn.execute(
-                    "SELECT * FROM collector_items WHERE item_id = ?", (item_id.strip(),)
-                ).fetchone()
-                if existing is None:
-                    raise KeyError(f"item not found: {item_id}")
-                iid = existing["item_id"]
-                prev_est = existing["est_value_cents"]
-                # Preserve existing valuation if caller didn't supply a new one
-                if est_cents is None and est_value_dollars is None and prev_est is not None:
-                    est_cents = prev_est
-                    val_source = existing["est_value_source"]
-                    val_as_of = existing["est_value_as_of"]
-                    log_valuation = False
-                elif est_cents == prev_est:
-                    val_as_of = existing["est_value_as_of"] or val_as_of
-                    log_valuation = False
-
-            else:
-                iid = f"col_{secrets.token_hex(6)}"
+            elif previous:
+                est_cents = previous["est_value_cents"]
+            log_valuation = est_cents is not None and est_cents != previous.get("est_value_cents")
+            if previous and not log_valuation:
+                val_source = est_value_source.strip() or previous["est_value_source"]
+                val_as_of = previous["est_value_as_of"]
 
             # Column names come only from these fields and the store's pricing adapter.
             fields = dict(
@@ -390,26 +390,26 @@ class CollectionStore:
                 catalog_id=clean_cat,
                 finish=clean_finish,
                 title=clean_title,
-                subtitle=subtitle.strip(),
+                subtitle=_field(previous, "subtitle", subtitle).strip(),
                 quantity=qty,
                 status=status,
-                acquired_date=clean_acq_date,
-                acquired_from=acquired_from.strip(),
-                cost_cents=cost_cents,
-                cost_basis_verified=int(bool(cost_basis_verified)),
+                acquired_date=_clean_date(_field(previous, "acquired_date", acquired_date), "acquired_date"),
+                acquired_from=_field(previous, "acquired_from", acquired_from).strip(),
+                cost_cents=_amount(previous, "cost", cost_dollars),
+                cost_basis_verified=int(_field(previous, "cost_basis_verified", cost_basis_verified, True)),
                 est_value_cents=est_cents,
                 valuation_mode=mode,
                 est_value_source=val_source,
-                sold_date=clean_sold_date,
-                sold_cents=sold_cents,
-                condition=condition.strip(),
+                sold_date=_clean_date(_field(previous, "sold_date", sold_date), "sold_date"),
+                sold_cents=_amount(previous, "sold", sold_dollars),
+                condition=_field(previous, "condition", condition).strip(),
                 grader=clean_grader,
-                grade=clean_grade,
-                cert_number=cert_number.strip(),
-                storage_location=storage_location.strip(),
-                image_url=image_url.strip(),
-                notes=notes.strip(),
-                tags_json=json.dumps(clean_tags),
+                grade=_field(previous, "grade", grade).strip(),
+                cert_number=_field(previous, "cert_number", cert_number).strip(),
+                storage_location=_field(previous, "storage_location", storage_location).strip(),
+                image_url=_field(previous, "image_url", image_url).strip(),
+                notes=_field(previous, "notes", notes).strip(),
+                tags_json=(previous.get("tags_json", "[]") if tags is _UNSET else json.dumps(_clean_str_list(tags))),
                 **extensions,
             )
             prior = _request(conn, request_id, iid, {"item": item_id, **fields})
@@ -427,7 +427,7 @@ class CollectionStore:
                     tuple(fields.values()),
                 )
 
-            if log_valuation and est_cents is not None:
+            if log_valuation:
                 conn.execute(
                     """
                     INSERT INTO collector_valuations (item_id, observed_at, est_value_cents, source, confidence, notes)
@@ -591,73 +591,72 @@ class CollectionStore:
         request_id: str | None = None,
         group_key: str,
         title: str,
-        catalog_id: str | None = None,
-        status: str = "watching",
-        priority: str = "normal",
-        target_max_dollars: object = None,
-        last_seen_dollars: object = None,
-        target_condition: str = "",
-        search_query: str = "",
-        sources: Any = None,
-        check_cadence_days: int = 7,
-        image_url: str = "",
+        catalog_id: str | None = _UNSET,
+        status: str = _UNSET,
+        priority: str = _UNSET,
+        target_max_dollars: object = _UNSET,
+        last_seen_dollars: object = _UNSET,
+        target_condition: str = _UNSET,
+        search_query: str = _UNSET,
+        sources: Any = _UNSET,
+        check_cadence_days: int = _UNSET,
+        image_url: str = _UNSET,
         price_tiers: list[dict[str, str]] | None = None,
-        notes: str = "",
+        notes: str = _UNSET,
     ) -> dict[str, Any]:
         clean_title = title.strip()
         if not clean_title:
             raise PolicyError("watchlist title is required")
-        if status not in VALID_WATCH_STATUSES:
-            raise PolicyError(f"status must be one of {VALID_WATCH_STATUSES}")
-        if priority not in VALID_WATCH_PRIORITIES:
-            raise PolicyError(f"priority must be one of {VALID_WATCH_PRIORITIES}")
-        cadence = int(check_cadence_days)
-        if cadence < 1 or cadence > 365:
-            raise PolicyError("check_cadence_days must be between 1 and 365")
-        target_cents = dollars_to_cents(target_max_dollars, "target_max_dollars", allow_none=True)
-        seen_cents = dollars_to_cents(last_seen_dollars, "last_seen_dollars", allow_none=True)
-        clean_sources = _clean_str_list(sources)
-        clean_tiers: list[dict[str, str]] = []
-        if isinstance(price_tiers, list):
-            for t in price_tiers[:6]:
-                if isinstance(t, dict):
-                    lbl = str(t.get("label") or "").strip()[:20]
-                    prc = str(t.get("price") or "").strip()[:20]
-                    if lbl and prc:
-                        clean_tiers.append({"label": lbl, "price": prc})
-        clean_cat = (catalog_id or "").strip() or None
         now = utcnow_iso()
-
         with self.db.transaction() as conn:
             gkey = self._require_group(conn, group_key)
-            self._catalog(conn, clean_cat)
+            previous = {}
             if watch_id:
-                existing = conn.execute(
-                    "SELECT watch_id, price_tiers_json FROM collector_watchlist WHERE watch_id = ?",
-                    (watch_id.strip(),),
-                ).fetchone()
-                if existing is None:
+                row = conn.execute("SELECT * FROM collector_watchlist WHERE watch_id=?", (watch_id.strip(),)).fetchone()
+                if row is None:
                     raise KeyError(f"watchlist item not found: {watch_id}")
-                wid = existing["watch_id"]
-                if price_tiers is None:
-                    clean_tiers = json.loads(existing["price_tiers_json"] or "[]")
+                previous = dict(row)
+            wid = previous.get("watch_id") or f"wl_{secrets.token_hex(6)}"
+            status = _field(previous, "status", status, "watching")
+            priority = _field(previous, "priority", priority, "normal")
+            if status not in VALID_WATCH_STATUSES:
+                raise PolicyError(f"status must be one of {VALID_WATCH_STATUSES}")
+            if priority not in VALID_WATCH_PRIORITIES:
+                raise PolicyError(f"priority must be one of {VALID_WATCH_PRIORITIES}")
+            cadence = int(_field(previous, "check_cadence_days", check_cadence_days, 7))
+            if cadence < 1 or cadence > 365:
+                raise PolicyError("check_cadence_days must be between 1 and 365")
+            clean_tiers: list[dict[str, str]] = []
+            if price_tiers is None:
+                clean_tiers = json.loads(previous.get("price_tiers_json") or "[]")
+            elif isinstance(price_tiers, list):
+                for t in price_tiers[:6]:
+                    if isinstance(t, dict):
+                        lbl = str(t.get("label") or "").strip()[:20]
+                        prc = str(t.get("price") or "").strip()[:20]
+                        if lbl and prc:
+                            clean_tiers.append({"label": lbl, "price": prc})
             else:
-                wid = f"wl_{secrets.token_hex(6)}"
+                raise PolicyError("price_tiers must be a list")
+            clean_cat = (_field(previous, "catalog_id", catalog_id) or "").strip() or None
+            self._catalog(conn, clean_cat)
             fields = {
                 "group_key": gkey,
                 "catalog_id": clean_cat,
                 "title": clean_title,
                 "status": status,
                 "priority": priority,
-                "target_max_cents": target_cents,
-                "last_seen_cents": seen_cents,
-                "target_condition": target_condition.strip(),
-                "search_query": search_query.strip(),
-                "sources_json": json.dumps(clean_sources),
+                "target_max_cents": _amount(previous, "target_max", target_max_dollars),
+                "last_seen_cents": _amount(previous, "last_seen", last_seen_dollars),
+                "target_condition": _field(previous, "target_condition", target_condition).strip(),
+                "search_query": _field(previous, "search_query", search_query).strip(),
+                "sources_json": (
+                    previous.get("sources_json", "[]") if sources is _UNSET else json.dumps(_clean_str_list(sources))
+                ),
                 "check_cadence_days": cadence,
-                "image_url": image_url.strip(),
+                "image_url": _field(previous, "image_url", image_url).strip(),
                 "price_tiers_json": json.dumps(clean_tiers),
-                "notes": notes.strip(),
+                "notes": _field(previous, "notes", notes).strip(),
             }
             prior = _request(conn, request_id, wid, {"watch": watch_id, **fields})
             if prior:

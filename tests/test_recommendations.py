@@ -55,6 +55,15 @@ class RecommendationTests(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError), self.db.transaction() as conn:
             conn.execute("UPDATE recommendations SET stance='edited'")
 
+    def test_objective_revision_preserves_evidence_after_id_normalization(self):
+        first = record(self.db, **self.call)
+        update = dict(self.call, previous_id=" " + first["id"] + " ", change_kind="objective",
+                      change_reason="Less time available", stance="Short drill")
+        with self.assertRaisesRegex(ValueError, "evidence"):
+            record(self.db, **dict(update, evidence="No missed answers"))
+        revised = record(self.db, **update)
+        self.assertEqual(revised, record(self.db, **update))
+
     def test_concurrent_retry_and_restart(self):
         with ThreadPoolExecutor(2) as pool:
             a, b = pool.map(lambda _: record(self.db, **self.call), range(2))

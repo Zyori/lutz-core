@@ -65,6 +65,8 @@ def record(db, **fields):
             data).fetchone()
         if check_revision(latest, data):
             return dict(latest)
+        if data["change_kind"] == "objective" and data["evidence"] != latest["evidence"]:
+            raise ValueError("Changing the objective cannot rewrite factual evidence.")
         data.update(id=uuid4().hex, created_at=utcnow_iso())
         conn.execute("""INSERT INTO recommendations
             (id,section,topic,subject,created_at,stance,confidence,evidence,counter_case,reconsider_if,

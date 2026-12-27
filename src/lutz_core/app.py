@@ -63,7 +63,7 @@ def handler(workspace: Workspace, demo: bool):
             if (
                 not self.local()
                 or self.headers.get("Origin") != "http://" + self.headers["Host"]
-                or self.headers.get("X-Lutz") != token
+                or not secrets.compare_digest(self.headers.get("X-Lutz", "").encode(), token.encode())
             ):
                 return self.reply(403, {"error": "Refresh the dashboard to reconnect."})
             if self.path != "/api" or self.headers.get_content_type() != "application/json":
