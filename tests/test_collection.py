@@ -68,12 +68,30 @@ class CollectionTests(unittest.TestCase):
             self.assertEqual(edited[key], item[key], key)
         cleared = self.store.save_item(**patch, tags=[], image_url="", sold_dollars=None)
         self.assertEqual((cleared["tags"], cleared["image_url"], cleared["sold_dollars"]), ([], "", None))
+        self.assertEqual(cleared["est_value_cents"], 5000)
+        cleared = self.store.save_item(**patch, est_value_dollars=None, request_id="clear")
+        self.assertEqual(self.store.save_item(**patch, est_value_dollars=None, request_id="clear"), cleared)
+        self.assertIsNone(cleared["est_value_cents"])
+        self.assertEqual((cleared["est_value_source"], cleared["est_value_as_of"]), ("", ""))
+        self.assertEqual(cleared["valuations"], item["valuations"])
         watch = self.store.save_watchlist(**args, status="paused", priority="high", sources=["local"],
             image_url="cover.jpg", check_cadence_days=21, target_max_dollars="15", last_seen_dollars="20")
         changed = self.store.save_watchlist(**args, watch_id=watch["watch_id"], notes="wait")
         for key in ("status", "priority", "sources", "image_url", "check_cadence_days",
                     "target_max_dollars", "last_seen_dollars"):
             self.assertEqual(changed[key], watch[key], key)
+
+    def test_null_fields_cannot_overwrite_inventory_or_watches(self):
+        args = dict(group_key="vinyl", title="Record")
+        for save, fields in (
+            (self.store.save_item, ("notes", "subtitle", "quantity", "cost_basis_verified", "est_value_source")),
+            (self.store.save_watchlist, ("check_cadence_days", "notes", "target_condition")),
+        ):
+            for field in fields:
+                with self.subTest(field=field), self.assertRaises(PolicyError):
+                    save(**args, **{field: None})
+        self.assertFalse(self.store.list_items())
+        self.assertFalse(self.store.list_watchlist())
 
     def test_atomic_acquisition_and_duplicate_delivery(self):
         params = {

@@ -183,6 +183,8 @@ def _watch_row_to_dict(row: Any) -> dict[str, Any]:
 
 
 def _field(previous, name, value, default=""):
+    if value is None and name not in {"catalog_id", "acquired_date", "sold_date", "finish"}:
+        raise PolicyError(f"{name} cannot be null")
     return previous.get(name, default) if value is _UNSET else value
 
 
@@ -289,7 +291,7 @@ class CollectionStore:
             return dict(row)
 
     def _require_group(self, conn: Any, group_key: str) -> str:
-        key = group_key.strip().lower()
+        key = (group_key or "").strip().lower()
         row = conn.execute("SELECT group_key FROM collector_groups WHERE group_key = ?", (key,)).fetchone()
         if row is None:
             raise PolicyError(f"unknown collector group: {group_key!r}")
@@ -320,7 +322,7 @@ class CollectionStore:
         acquired_from: str = _UNSET,
         cost_dollars: object = _UNSET,
         cost_basis_verified: bool = _UNSET,
-        est_value_dollars: object = None,
+        est_value_dollars: object = _UNSET,
         valuation_mode: str | None = None,
         est_value_source: str = "",
         sold_date: str = _UNSET,
@@ -337,9 +339,11 @@ class CollectionStore:
         _conn: sqlite3.Connection | None = None,
         **pricing_options,
     ) -> dict[str, Any]:
-        clean_title = title.strip()
+        clean_title = (title or "").strip()
         if not clean_title:
             raise PolicyError("item title is required")
+        if not isinstance(est_value_source, str):
+            raise PolicyError("est_value_source must be text")
         now = utcnow_iso()
         with self.db.transaction() if _conn is None else nullcontext(_conn) as conn:
             gkey = self._require_group(conn, group_key)
@@ -363,11 +367,16 @@ class CollectionStore:
                 self._catalog(conn, clean_cat), clean_finish, clean_grader, valuation_mode,
                 previous=previous, **pricing_options,
             )
-            est_cents = dollars_to_cents(est_value_dollars, "est_value_dollars")
+            clearing = bool(previous) and est_value_dollars is None
+            est_cents = None if est_value_dollars is _UNSET else dollars_to_cents(
+                est_value_dollars, "est_value_dollars"
+            )
             val_source = est_value_source.strip()
             val_as_of = ""
             val_confidence = "estimate"
-            if est_cents is not None:
+            if clearing:
+                val_source = ""
+            elif est_cents is not None:
                 val_source = val_source or "manual"
                 val_as_of = now
             elif quote and (not previous or qty != previous["quantity"]
@@ -380,7 +389,7 @@ class CollectionStore:
             elif previous:
                 est_cents = previous["est_value_cents"]
             log_valuation = est_cents is not None and est_cents != previous.get("est_value_cents")
-            if previous and not log_valuation:
+            if previous and not log_valuation and not clearing:
                 val_source = est_value_source.strip() or previous["est_value_source"]
                 val_as_of = previous["est_value_as_of"]
 
@@ -604,7 +613,7 @@ class CollectionStore:
         price_tiers: list[dict[str, str]] | None = None,
         notes: str = _UNSET,
     ) -> dict[str, Any]:
-        clean_title = title.strip()
+        clean_title = (title or "").strip()
         if not clean_title:
             raise PolicyError("watchlist title is required")
         now = utcnow_iso()

@@ -3,9 +3,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.request import Request
 
 from lutz_core import jobs, protocol
 from lutz_core.tools import Tools
+from lutz_core.transport import read_url
 from lutz_core.workspace import Workspace
 
 
@@ -14,6 +16,13 @@ class WorkspaceTests(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.workspace = Workspace(self.home)
         self.tools = Tools(self.workspace)
+
+    def test_non_http_requests_never_reach_the_opener(self):
+        with patch("lutz_core.transport.build_opener") as opener:
+            for url in ("file:///example", "data:,example", "ftp://example.org/"):
+                with self.subTest(url=url), self.assertRaises(ValueError):
+                    read_url(Request(url), timeout=1, limit=32)
+            opener.assert_not_called()
 
     def test_demo_reopens_without_changing_real_records(self):
         demo = Workspace(self.home / "demo")

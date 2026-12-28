@@ -27,7 +27,7 @@ Start in [desk.js](../src/lutz_core/web/desk.js). The **Mark acquired** form sen
 
 [The collection tests](../tests/test_collection.py) interrupt the transaction and then retry concurrently. They assert that the purchase produces exactly one inventory record. Costs and estimates use integer cents in SQLite and decimal strings at the boundary.
 
-An item or watchlist edit includes its ID, group and title. Omitted optional fields retain their stored values inside the same transaction. An empty list clears tags or sources. An empty string clears text. A missing valuation keeps its prior source and observation date unless changes to the lot require new pricing.
+An item or watchlist edit includes its ID, group and title. Omitted optional fields retain their stored values inside the same transaction. An empty list clears tags or sources. An empty string clears text. Omitting an estimate keeps its source and observation date unless changes to the lot require new pricing. Passing `est_value_dollars=None` on an edit clears the current estimate, source and date while preserving valuation history.
 
 ## Read the rest by question
 
