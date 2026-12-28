@@ -63,6 +63,6 @@ Use **Customize** to hide a section and block its MCP tools without erasing the 
 
 The [architecture guide](docs/architecture.md) follows a standard from the browser to an assistant, traces a purchase through a SQLite transaction and shows how to [record and revise a recommendation](docs/architecture.md#preserve-a-recommendation) in Python.
 
-[Workspace guide](docs/guide.md) · [MCP setup](docs/mcp.md) · [Run the tests](docs/architecture.md#make-a-change)
+[Workspace guide](docs/guide.md) · [MCP setup](docs/mcp.md) · [Run the tests](docs/architecture.md#make-a-change) · [Changelog](CHANGELOG.md)
 
 **Source availability** · The source is public for inspection. No open-source license has been granted.

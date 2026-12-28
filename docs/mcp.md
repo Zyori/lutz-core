@@ -45,7 +45,7 @@ The section names are `engineering`, `design`, `study`, `collection`, `wallets` 
 1. Open **Study** in a fresh demo. Answer two different cards incorrectly. This creates a proposed coaching note.
 2. Ask your client to call `lutz_context` with `{"section":"study"}`. The `approved` field is empty.
 3. Choose **Remember** in the dashboard. Call the same tool again. The suggested teaching preference now appears.
-4. Choose **Forget**. The next call excludes the lesson. Existing conversations in your client keep whatever they already received.
+4. Choose **Forget**. The note disappears from the dashboard and the next call excludes the lesson. Existing conversations in your client keep whatever they already received.
 
 The review rule uses recorded outcomes. No background model writes or approves guidance. The review window resets weekly, and a changed proposal needs a fresh decision.
 

@@ -82,3 +82,5 @@ The tests use disposable databases and simulated provider responses. The HTTP te
 When changing a storage rule, start with a failing test against a temporary database. Add a new SQL file for schema changes. The database applies files in filename order and remembers each applied filename. Editing an existing file cannot upgrade a workspace that already applied it.
 
 To change a teaching suggestion, read `study_rule` in [workspace.py](../src/lutz_core/workspace.py). It returns evidence, a reason the evidence could be misleading, a proposed lesson and the IDs behind it. Add a case to [test_workspace.py](../tests/test_workspace.py) that proves the note stays out of context until accepted.
+
+For a release, update [`__version__`](../src/lutz_core/__init__.py) and summarize what changed in the [changelog](../CHANGELOG.md). The Python package and MCP server use the same version.

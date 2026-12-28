@@ -48,24 +48,37 @@ class WorkspaceTests(unittest.TestCase):
         self.workspace.toggle("collection", True)
         self.assertEqual(len(self.tools.call("lutz_collection", {})["items"]), 1)
 
-    def test_memory_needs_approval_and_disappears_on_revocation(self):
+    def study_proposal(self):
         w = self.workspace
         w.demo()
-        (w.notes / "study.md").write_text("Short examples.")
-        (w.notes / "wallets.md").write_text("Other notes.")
         for _ in range(2):
             item = w.records("study")["lesson"]
             w.change("study.answer", {"lesson": item["number"], "card_id": item["card_id"], "answer": "0"})
         (proposal,) = w.dashboard()["review"]
+        return proposal
+
+    def test_dismissed_note_leaves_the_dashboard(self):
+        proposal = self.study_proposal()
+        self.workspace.change("study.review", {"id": proposal["id"], "status": "dismissed"})
+        self.assertEqual(Workspace(self.home).dashboard()["review"], [])
+        self.assertFalse(self.workspace.context("study")["approved"])
+
+    def test_memory_needs_approval_and_disappears_on_revocation(self):
+        w = self.workspace
+        proposal = self.study_proposal()
+        (w.notes / "study.md").write_text("Short examples.")
+        (w.notes / "wallets.md").write_text("Other notes.")
         before = w.context("study")
         self.assertIn("Short examples.", before["notes"])
         self.assertNotIn("Other notes.", before["notes"])
         self.assertFalse(before["approved"])
         w.change("study.review", {"id": proposal["id"], "status": "accepted"})
         self.assertIn(proposal["lesson"], Workspace(self.home).context("study")["approved"])
+        self.assertEqual(w.dashboard()["review"][0]["status"], "accepted")
         self.assertFalse(w.context("jobs")["approved"])
         w.change("study.review", {"id": proposal["id"], "status": "revoked"})
         self.assertFalse(w.context("study")["approved"])
+        self.assertEqual(Workspace(self.home).dashboard()["review"], [])
 
     def test_jobs_filter_locally_and_skip_unlisted_positions(self):
         row = {

@@ -111,7 +111,8 @@ class Workspace:
         state = {name: self.records(name) for name in enabled if name in RECORDS}
         state["standards"] = {name: standards.read(self.standards / f"{name}.md") for name in enabled}
         if "study" in enabled:
-            state["review"] = review.review(self.db, RULES)["proposals"]
+            proposals = review.review(self.db, RULES)["proposals"]
+            state["review"] = [p for p in proposals if p["status"] in ("pending", "accepted")]
         return {"sections": SECTIONS, "enabled": enabled, **state}
 
     def change(self, action: str, fields: dict):
